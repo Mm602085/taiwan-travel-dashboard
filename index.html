@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>島嶼漫遊 Formosa Go｜台灣特色景點 × 行程規劃儀表板</title>
 <meta name="description" content="用儀表板交叉分析台灣特色景點，規劃並分享你的台灣旅遊行程。">
 <meta property="og:type" content="website">
@@ -199,11 +201,11 @@ footer .wrap{padding:0}
 <label>姓名<input type="text" id="mrName" autocomplete="name" required placeholder="你的名字"></label>
 <label>Email<input type="email" id="mrEmail" autocomplete="email" required placeholder="you@example.com"></label>
 <label>偏好地區<select id="mrPref"><option>北部</option><option>中部</option><option>南部</option><option>東部</option><option>離島</option></select></label>
-<label>設定密碼<input type="password" id="mrPass" autocomplete="new-password" required minlength="6" placeholder="至少 6 個字元"></label>
-<label>確認密碼<input type="password" id="mrPass2" autocomplete="new-password" required minlength="6"></label>
+<label>設定密碼<input type="password" id="mrPass" autocomplete="new-password" required minlength="8" placeholder="至少 8 個字元，含英文與數字"></label>
+<label>確認密碼<input type="password" id="mrPass2" autocomplete="new-password" required minlength="8"></label>
 <button class="btn" type="submit">免費註冊</button>
 </form>
-<p class="notice">本網站部署於 GitHub Pages（靜態網站），會員帳號儲存在這台裝置的瀏覽器本機（localStorage），密碼以加密碼（SHA-256）保存、不存明文；換裝置需重新註冊。正式營運請串接後端資料庫與身分驗證。</p>
+<p class="notice">本網站部署於 GitHub Pages（靜態網站），會員帳號儲存在這台裝置的瀏覽器本機（localStorage），密碼以 PBKDF2（60 萬次迭代）加鹽加密保存、不存明文，登入連續失敗 5 次會暫時鎖定 5 分鐘，登入狀態 24 小時後自動失效；換裝置需重新註冊。正式營運請串接後端資料庫與身分驗證。</p>
 </div>
 <div id="memberCenter" class="panel login-box" style="display:none">
 <h3 style="font-size:22px" id="memberHello">會員中心</h3>
@@ -497,19 +499,22 @@ const SEED_USERS=[
 let users=JSON.parse(localStorage.getItem('fg_users')||'null')||SEED_USERS;
 function saveUsers(){localStorage.setItem('fg_users',JSON.stringify(users))}
 saveUsers();
-function isLoggedIn(){return sessionStorage.getItem('fg_admin')==='1'}
+function isLoggedIn(){const exp=+sessionStorage.getItem('fg_admin')||0;if(exp>Date.now())return true;sessionStorage.removeItem('fg_admin');return false}
 function renderAdminGate(){
  const ok=isLoggedIn();
  $('adminLogin').style.display=ok?'none':'block';
  $('adminPanel').style.display=ok?'block':'none';
  if(ok){$('adminWho').textContent='已登入：admin（管理員）';renderAdmin()}
 }
-const ADMIN_SALT='58ddef22d339cd9e',ADMIN_HASH='63c22f0f9b60ae5c3df04ff73e1254494821ae7c2359a33820b5002d1a1be8c2';
+const ADMIN_SALT='40fca33328b5c1c42995cd473d2bd9e9',ADMIN_HASH='d405073546a8287693df5f0f6725c5919532ecbeec83c6a08367a78bf0c291af';
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();
- if($('loginUser').value.trim()==='admin'&&await hashPass(ADMIN_SALT,$('loginPass').value)===ADMIN_HASH){
-  sessionStorage.setItem('fg_admin','1');toast('登入成功，歡迎回來');renderAdminGate();
- }else toast('帳號或密碼錯誤，請再試一次');
+ const locked=loginLockedMinutes('admin');
+ if(locked>0){toast('登入失敗次數過多，請 '+locked+' 分鐘後再試');return}
+ if($('loginUser').value.trim()==='admin'&&timingSafeEqual(await pbkdf2Hash(ADMIN_SALT,$('loginPass').value),ADMIN_HASH)){
+  clearLoginFails('admin');
+  sessionStorage.setItem('fg_admin',String(Date.now()+2*60*60*1000));toast('登入成功，歡迎回來');renderAdminGate();
+ }else{recordLoginFail('admin');toast('帳號或密碼錯誤，請再試一次')}
 };
 $('btnLogout').onclick=()=>{sessionStorage.removeItem('fg_admin');toast('已登出後台');renderAdminGate();showView('dashboard')};
 function filteredUsers(){
@@ -528,9 +533,9 @@ function renderAdmin(){
  bars($('chartStatus'),countBy(users,'status',['啟用','停用']),'coral',k=>{$('uStatus').value=($('uStatus').value===k?'':k);renderAdmin()});
  bars($('chartPref'),countBy(users,'pref',REGIONS),'amber',k=>{$('uPref').value=($('uPref').value===k?'':k);renderAdmin()});
  $('userTable').innerHTML='<tr><th>姓名</th><th>Email</th><th>電話</th><th>角色</th><th>狀態</th><th>偏好地區</th><th>行程數</th><th>加入日期</th><th>備註</th><th>操作</th></tr>'+
- list.map(u=>'<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.email)+'</td><td>'+esc(u.phone)+'</td><td>'+u.role+'</td>'+
+ list.map(u=>'<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.email)+'</td><td>'+esc(u.phone)+'</td><td>'+esc(u.role)+'</td>'+
  '<td>'+(u.status==='啟用'?'<span class="tag">啟用</span>':'<span class="tag" style="background:#fbe3da;color:#c0392b">停用</span>')+'</td>'+
- '<td>'+u.pref+'</td><td>'+(u.trips||0)+'</td><td>'+u.joined+'</td><td>'+esc(u.note)+'</td>'+
+ '<td>'+esc(u.pref)+'</td><td>'+(u.trips||0)+'</td><td>'+esc(u.joined)+'</td><td>'+esc(u.note)+'</td>'+
  '<td style="white-space:nowrap"><button class="iconbtn" data-edit="'+u.id+'">編輯</button> '+
  '<button class="iconbtn" data-toggle="'+u.id+'">'+(u.status==='啟用'?'停用':'啟用')+'</button> '+
  '<button class="iconbtn" data-del="'+u.id+'">刪除</button></td></tr>').join('')
@@ -574,9 +579,50 @@ async function hashPass(salt,pass){
   return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
  }catch(e){let h=5381;const t=salt+':'+pass;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return 'h'+h.toString(16)}
 }
+
+const PBKDF2_ITERATIONS=600000;
+function hexToBytes(hex){const a=new Uint8Array(hex.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(hex.substr(i*2,2),16);return a}
+function bytesToHex(buf){return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+function randomSaltHex(){const a=new Uint8Array(16);crypto.getRandomValues(a);return bytesToHex(a.buffer)}
+async function pbkdf2Hash(saltHex,pass){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:hexToBytes(saltHex),iterations:PBKDF2_ITERATIONS,hash:'SHA-256'},key,256);
+ return bytesToHex(bits);
+}
+function timingSafeEqual(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+ return diff===0;
+}
+function loginGuard(){try{return JSON.parse(localStorage.getItem('fg_login_guard')||'{}')}catch(e){return{}}}
+function saveLoginGuard(g){localStorage.setItem('fg_login_guard',JSON.stringify(g))}
+function loginLockedMinutes(key){
+ const rec=loginGuard()[key];
+ if(!rec||!rec.lockedUntil)return 0;
+ const left=rec.lockedUntil-Date.now();
+ return left>0?Math.ceil(left/60000):0;
+}
+function recordLoginFail(key){
+ const g=loginGuard(),rec=g[key]||{fails:0,lockedUntil:0};
+ rec.fails=(rec.fails||0)+1;
+ if(rec.fails>=5){rec.lockedUntil=Date.now()+5*60*1000;rec.fails=0}
+ g[key]=rec;saveLoginGuard(g);
+}
+function clearLoginFails(key){const g=loginGuard();delete g[key];saveLoginGuard(g)}
+function setMemberSession(email){
+ localStorage.removeItem('fg_member');
+ localStorage.setItem('fg_member_session',JSON.stringify({email,exp:Date.now()+24*60*60*1000}));
+}
+async function verifyMemberPass(m,pass){
+ if(m.algo==='pbkdf2')return timingSafeEqual(await pbkdf2Hash(m.salt,pass),m.passHash);
+ return timingSafeEqual(await hashPass(m.salt,pass),m.passHash);
+}
 function currentMember(){
- const email=localStorage.getItem('fg_member');
- return members.find(m=>m.email===email)||null;
+ localStorage.removeItem('fg_member');
+ let sess=null;
+ try{sess=JSON.parse(localStorage.getItem('fg_member_session')||'null')}catch(e){}
+ if(!sess||!sess.email||sess.exp<=Date.now()){localStorage.removeItem('fg_member_session');return null}
+ return members.find(m=>m.email===sess.email)||null;
 }
 function switchAuth(mode){
  const reg=mode==='register';
@@ -609,17 +655,17 @@ $('memberRegisterForm').onsubmit=async e=>{
  e.preventDefault();
  const name=$('mrName').value.trim(),email=$('mrEmail').value.trim().toLowerCase(),pref=$('mrPref').value;
  const pass=$('mrPass').value,pass2=$('mrPass2').value;
- if(pass.length<6){toast('密碼至少要 6 個字元');return}
+ if(pass.length<8||!/[A-Za-z]/.test(pass)||!/[0-9]/.test(pass)){toast('密碼至少 8 個字元，且要包含英文與數字');return}
  if(pass!==pass2){toast('兩次輸入的密碼不一致，請再確認');return}
  if(members.some(m=>m.email===email)){toast('這個 Email 已註冊，請直接登入');switchAuth('login');$('mlEmail').value=email;return}
- const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
- const member={name,email,pref,salt,passHash:await hashPass(salt,pass),joined:new Date().toISOString().slice(0,10)};
+ const salt=randomSaltHex();
+ const member={name,email,pref,salt,algo:'pbkdf2',passHash:await pbkdf2Hash(salt,pass),joined:new Date().toISOString().slice(0,10)};
  members.push(member);saveMembers();
  if(!users.some(u=>u.email===email)){
   users.push({id:Date.now(),name,email,phone:'',role:'一般用戶',status:'啟用',pref,trips:0,joined:member.joined,note:'前台註冊會員'});
   saveUsers();
  }
- localStorage.setItem('fg_member',email);
+ setMemberSession(email);
  e.target.reset();
  toast('註冊成功，歡迎加入，'+name);
  renderMember();
@@ -627,16 +673,20 @@ $('memberRegisterForm').onsubmit=async e=>{
 $('memberLoginForm').onsubmit=async e=>{
  e.preventDefault();
  const email=$('mlEmail').value.trim().toLowerCase(),pass=$('mlPass').value;
+ const locked=loginLockedMinutes('member:'+email);
+ if(locked>0){toast('登入失敗次數過多，請 '+locked+' 分鐘後再試');return}
  const m=members.find(x=>x.email===email);
- if(!m){toast('查無此帳號，請先註冊');return}
- if(await hashPass(m.salt,pass)!==m.passHash){toast('密碼錯誤，請再試一次');return}
- localStorage.setItem('fg_member',email);
+ if(!m){recordLoginFail('member:'+email);toast('帳號或密碼錯誤，請再試一次');return}
+ if(!await verifyMemberPass(m,pass)){recordLoginFail('member:'+email);toast('帳號或密碼錯誤，請再試一次');return}
+ clearLoginFails('member:'+email);
+ if(m.algo!=='pbkdf2'){m.salt=randomSaltHex();m.algo='pbkdf2';m.passHash=await pbkdf2Hash(m.salt,pass);saveMembers()}
+ setMemberSession(email);
  e.target.reset();
  toast('登入成功，歡迎回來，'+m.name);
  renderMember();
 };
 $('btnMemberLogout').onclick=()=>{
- localStorage.removeItem('fg_member');
+ localStorage.removeItem('fg_member');localStorage.removeItem('fg_member_session');
  toast('已登出會員');
  renderMember();showView('dashboard');
 };
