@@ -463,7 +463,7 @@ function renderAdminGate(){
 }
 $('loginForm').onsubmit=e=>{
  e.preventDefault();
- if($('loginUser').value.trim()==='admin'&&$('loginPass').value==='taiwan2026'){
+ if($('loginUser').value.trim()==='admin'&&$('loginPass').value==='Mm921206'){
   sessionStorage.setItem('fg_admin','1');toast('登入成功，歡迎回來');renderAdminGate();
  }else toast('帳號或密碼錯誤，請再試一次');
 };
