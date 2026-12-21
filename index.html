@@ -594,6 +594,7 @@ function renderMemberNav(){
 function renderMember(){
  const m=currentMember();
  $('memberAuth').style.display=m?'none':'block';
+ if(!m)switchAuth('login');
  $('memberCenter').style.display=m?'block':'none';
  renderMemberNav();
  if(m){
