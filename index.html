@@ -82,6 +82,9 @@ th{color:var(--muted);font-size:12px;letter-spacing:.06em;cursor:pointer;white-s
 footer{background:var(--ink);color:#cfe0d8;padding:36px 20px;font-size:13px;line-height:1.8}
 footer .wrap{padding:0}
 .scatter-wrap{overflow-x:auto}
+.auth-tabs{display:flex;gap:8px;margin:14px 0}
+.auth-tabs button{flex:1}
+.auth-tabs button.active{background:var(--teal);color:#fff;border-color:var(--teal)}
 @media print{.topbar,footer,.no-print{display:none!important}.view{display:none!important}#view-itinerary{display:block!important}}
 </style>
 </head>
@@ -93,6 +96,7 @@ footer .wrap{padding:0}
 <button data-view="spots">景點探索</button>
 <button data-view="planner">行程規劃</button>
 <button data-view="itinerary">我的行程</button>
+<button data-view="member" id="navMember">會員登入</button>
 <button data-view="admin">後台管理</button>
 </nav>
 </div></header>
@@ -104,6 +108,7 @@ footer .wrap{padding:0}
 <div class="cta">
 <button class="btn amber" onclick="showView('planner')">開始規劃行程</button>
 <button class="btn ghost" onclick="showView('dashboard')">看交叉分析儀表板</button>
+<button class="btn ghost" onclick="showView('member');switchAuth('register')">免費註冊會員</button>
 </div>
 </div></section>
 
@@ -173,6 +178,43 @@ footer .wrap{padding:0}
 <div id="itinBox"></div>
 <div class="panel no-print"><h3>分享這個行程</h3><p class="hint">複製連結傳給旅伴，對方打開就能直接在網頁上查看。</p>
 <button class="btn" id="btnShare2">複製分享連結</button></div>
+</section>
+
+<!-- MEMBER -->
+<section class="view" id="view-member">
+<div id="memberAuth" class="panel login-box">
+<h3 style="font-size:22px" id="authTitle">會員登入</h3>
+<p class="hint">註冊成為會員，登入後即可用你的帳號規劃與管理台灣之旅。</p>
+<div class="auth-tabs">
+<button class="btn ghost active" type="button" id="tabLogin">登入</button>
+<button class="btn ghost" type="button" id="tabRegister">註冊</button>
+</div>
+<form class="form" id="memberLoginForm">
+<label>Email<input type="email" id="mlEmail" autocomplete="email" required placeholder="you@example.com"></label>
+<label>密碼<input type="password" id="mlPass" autocomplete="current-password" required></label>
+<button class="btn" type="submit">登入</button>
+<p class="hint">還沒有帳號？點上方「註冊」免費加入。</p>
+</form>
+<form class="form" id="memberRegisterForm" style="display:none">
+<label>姓名<input type="text" id="mrName" autocomplete="name" required placeholder="你的名字"></label>
+<label>Email<input type="email" id="mrEmail" autocomplete="email" required placeholder="you@example.com"></label>
+<label>偏好地區<select id="mrPref"><option>北部</option><option>中部</option><option>南部</option><option>東部</option><option>離島</option></select></label>
+<label>設定密碼<input type="password" id="mrPass" autocomplete="new-password" required minlength="6" placeholder="至少 6 個字元"></label>
+<label>確認密碼<input type="password" id="mrPass2" autocomplete="new-password" required minlength="6"></label>
+<button class="btn" type="submit">免費註冊</button>
+</form>
+<p class="notice">本網站部署於 GitHub Pages（靜態網站），會員帳號儲存在這台裝置的瀏覽器本機（localStorage），密碼以加密碼（SHA-256）保存、不存明文；換裝置需重新註冊。正式營運請串接後端資料庫與身分驗證。</p>
+</div>
+<div id="memberCenter" class="panel login-box" style="display:none">
+<h3 style="font-size:22px" id="memberHello">會員中心</h3>
+<p class="hint" id="memberMeta"></p>
+<div class="panel" style="margin:14px 0"><h3>我的行程</h3><p class="hint" id="memberPlanInfo"></p>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button class="btn" onclick="showView('planner')">繼續規劃行程</button>
+<button class="btn ghost" onclick="showView('itinerary')">查看我的行程</button>
+</div></div>
+<button class="btn danger" id="btnMemberLogout">登出</button>
+</div>
 </section>
 
 <!-- ADMIN -->
@@ -265,6 +307,7 @@ function showView(v){
  window.scrollTo({top:0,behavior:'smooth'});
  if(v==='itinerary')renderItinerary();
  if(v==='planner')renderPlan();
+ if(v==='member')renderMember();
 }
 document.querySelectorAll('#mainNav button').forEach(b=>b.onclick=()=>showView(b.dataset.view));
 
@@ -520,9 +563,86 @@ $('userForm').onsubmit=e=>{
  else{users.push({id:Date.now(),trips:0,joined:new Date().toISOString().slice(0,10),...data});toast('已新增用戶 '+data.name)}
  saveUsers();$('userFormPanel').style.display='none';renderAdmin();
 };
+
+/* ---------- member: front-end register / login / logout ---------- */
+let members=JSON.parse(localStorage.getItem('fg_members')||'null')||[];
+function saveMembers(){localStorage.setItem('fg_members',JSON.stringify(members))}
+async function hashPass(salt,pass){
+ try{
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pass));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+ }catch(e){let h=5381;const t=salt+':'+pass;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return 'h'+h.toString(16)}
+}
+function currentMember(){
+ const email=localStorage.getItem('fg_member');
+ return members.find(m=>m.email===email)||null;
+}
+function switchAuth(mode){
+ const reg=mode==='register';
+ $('memberLoginForm').style.display=reg?'none':'block';
+ $('memberRegisterForm').style.display=reg?'block':'none';
+ $('tabLogin').classList.toggle('active',!reg);
+ $('tabRegister').classList.toggle('active',reg);
+ $('authTitle').textContent=reg?'註冊會員':'會員登入';
+}
+$('tabLogin').onclick=()=>switchAuth('login');
+$('tabRegister').onclick=()=>switchAuth('register');
+function renderMemberNav(){
+ const m=currentMember();
+ $('navMember').textContent=m?('會員：'+m.name):'會員登入';
+}
+function renderMember(){
+ const m=currentMember();
+ $('memberAuth').style.display=m?'none':'block';
+ $('memberCenter').style.display=m?'block':'none';
+ renderMemberNav();
+ if(m){
+  $('memberHello').textContent='你好，'+m.name;
+  $('memberMeta').textContent=m.email+'・偏好地區：'+m.pref+'・加入日期：'+m.joined;
+  const st=planStats();
+  $('memberPlanInfo').textContent='「'+plan.title+'」'+plan.days+' 天・'+plan.people+' 人・已排 '+st.count+' 個景點・預估總費用 '+money(st.total);
+ }
+}
+$('memberRegisterForm').onsubmit=async e=>{
+ e.preventDefault();
+ const name=$('mrName').value.trim(),email=$('mrEmail').value.trim().toLowerCase(),pref=$('mrPref').value;
+ const pass=$('mrPass').value,pass2=$('mrPass2').value;
+ if(pass.length<6){toast('密碼至少要 6 個字元');return}
+ if(pass!==pass2){toast('兩次輸入的密碼不一致，請再確認');return}
+ if(members.some(m=>m.email===email)){toast('這個 Email 已註冊，請直接登入');switchAuth('login');$('mlEmail').value=email;return}
+ const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
+ const member={name,email,pref,salt,passHash:await hashPass(salt,pass),joined:new Date().toISOString().slice(0,10)};
+ members.push(member);saveMembers();
+ if(!users.some(u=>u.email===email)){
+  users.push({id:Date.now(),name,email,phone:'',role:'一般用戶',status:'啟用',pref,trips:0,joined:member.joined,note:'前台註冊會員'});
+  saveUsers();
+ }
+ localStorage.setItem('fg_member',email);
+ e.target.reset();
+ toast('註冊成功，歡迎加入，'+name);
+ renderMember();
+};
+$('memberLoginForm').onsubmit=async e=>{
+ e.preventDefault();
+ const email=$('mlEmail').value.trim().toLowerCase(),pass=$('mlPass').value;
+ const m=members.find(x=>x.email===email);
+ if(!m){toast('查無此帳號，請先註冊');return}
+ if(await hashPass(m.salt,pass)!==m.passHash){toast('密碼錯誤，請再試一次');return}
+ localStorage.setItem('fg_member',email);
+ e.target.reset();
+ toast('登入成功，歡迎回來，'+m.name);
+ renderMember();
+};
+$('btnMemberLogout').onclick=()=>{
+ localStorage.removeItem('fg_member');
+ toast('已登出會員');
+ renderMember();showView('dashboard');
+};
 /* init */
-renderDashboard();renderPlan();renderAdminGate();
+renderDashboard();renderPlan();renderAdminGate();renderMemberNav();
 if(!loadSharedPlan()&&location.hash==='#admin')showView('admin');
+if(location.hash==='#member')showView('member');
+if(location.hash==='#register'){showView('member');switchAuth('register')}
 </script>
 </body>
 </html>
