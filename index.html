@@ -78,6 +78,7 @@ th{color:var(--muted);font-size:12px;letter-spacing:.06em;cursor:pointer;white-s
 .empty{border:2px dashed var(--line);border-radius:var(--radius);padding:36px;text-align:center;color:var(--muted)}
 .form{display:flex;flex-direction:column;gap:12px}.form label{font-size:13px;font-weight:800;color:var(--muted);display:flex;flex-direction:column;gap:5px}
 .notice{background:#fdf3df;border:1px solid #f0d9a8;border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.7}
+.login-box{max-width:430px;margin:40px auto}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;padding:13px 22px;border-radius:999px;font-weight:700;z-index:99;transition:transform .3s;box-shadow:var(--shadow);max-width:92vw;text-align:center}
 .toast.show{transform:translateX(-50%) translateY(0)}
 footer{background:var(--ink);color:#cfe0d8;padding:36px 20px;font-size:13px;line-height:1.8}
@@ -94,6 +95,7 @@ footer .wrap{padding:0}
 <button data-view="spots">景點探索</button>
 <button data-view="planner">行程規劃</button>
 <button data-view="itinerary">我的行程</button>
+<button data-view="admin">後台管理</button>
 </nav>
 </div></header>
 
@@ -175,6 +177,58 @@ footer .wrap{padding:0}
 <button class="btn" id="btnShare2">複製分享連結</button></div>
 </section>
 
+<!-- ADMIN -->
+<section class="view" id="view-admin">
+<div id="adminLogin" class="panel login-box">
+<h3 style="font-size:22px">後台登入</h3>
+<p class="hint">管理員登入後可查看用戶儀表板並管理用戶資料。</p>
+<form class="form" id="loginForm">
+<label>帳號<input type="text" id="loginUser" autocomplete="username" required></label>
+<label>密碼<input type="password" id="loginPass" autocomplete="current-password" required></label>
+<button class="btn" type="submit">登入後台</button>
+<p class="notice">本網站部署於 GitHub Pages（靜態網站），後台與用戶資料儲存在瀏覽器本機（localStorage）作為展示；正式營運請串接後端資料庫與身分驗證。</p>
+</form>
+</div>
+<div id="adminPanel" style="display:none">
+<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+<h2 style="margin-right:auto">後台管理儀表板</h2>
+<span class="meta" id="adminWho"></span>
+<button class="btn danger" id="btnLogout">登出</button>
+</div>
+<p class="sub">用戶資料以儀表板方式呈現，可交叉篩選角色、狀態與偏好地區，並新增、編輯、停用或刪除用戶。</p>
+<div class="kpis" id="adminKpis"></div>
+<div class="grid3">
+<div class="panel"><h3>角色分布</h3><p class="hint">點長條篩選</p><div id="chartRole"></div></div>
+<div class="panel"><h3>帳號狀態</h3><p class="hint">點長條篩選</p><div id="chartStatus"></div></div>
+<div class="panel"><h3>偏好地區</h3><p class="hint">點長條篩選</p><div id="chartPref"></div></div>
+</div>
+<div class="panel"><h3>用戶管理</h3>
+<div class="filters" style="margin-bottom:14px">
+<label>搜尋<input type="text" id="uKeyword" placeholder="姓名、Email、電話"></label>
+<label>角色<select id="uRole"><option value="">全部角色</option><option>管理員</option><option>一般用戶</option><option>VIP</option></select></label>
+<label>狀態<select id="uStatus"><option value="">全部狀態</option><option>啟用</option><option>停用</option></select></label>
+<label>偏好地區<select id="uPref"><option value="">全部地區</option><option>北部</option><option>中部</option><option>南部</option><option>東部</option><option>離島</option></select></label>
+<button class="btn" id="btnAddUser">新增用戶</button>
+</div>
+<div style="overflow-x:auto"><table id="userTable"></table></div>
+</div>
+<div class="panel" id="userFormPanel" style="display:none"><h3 id="userFormTitle">新增用戶</h3>
+<form class="form" id="userForm">
+<input type="hidden" id="ufId">
+<div class="grid2">
+<label>姓名<input type="text" id="ufName" required></label>
+<label>Email<input type="email" id="ufEmail" required></label>
+<label>電話<input type="text" id="ufPhone"></label>
+<label>角色<select id="ufRole"><option>一般用戶</option><option>VIP</option><option>管理員</option></select></label>
+<label>狀態<select id="ufStatus"><option>啟用</option><option>停用</option></select></label>
+<label>偏好地區<select id="ufPref"><option>北部</option><option>中部</option><option>南部</option><option>東部</option><option>離島</option></select></label>
+</div>
+<label>備註<textarea id="ufNote" rows="2"></textarea></label>
+<div style="display:flex;gap:10px"><button class="btn" type="submit">儲存用戶</button>
+<button class="btn ghost" type="button" id="btnCancelUser">取消</button></div>
+</form></div>
+</div>
+</section>
 </main>
 
 <footer><div class="wrap">
@@ -388,8 +442,123 @@ function loadSharedPlan(){
 }
 </script>
 <script>
+/* ---------- admin: login / logout / user management dashboard ---------- */
+const SEED_USERS=[
+{id:1,name:'鍾尚毅',email:'admin@example.com',phone:'0912-000-001',role:'管理員',status:'啟用',pref:'北部',trips:3,joined:'2026-01-05',note:'網站管理員'},
+{id:2,name:'林小安',email:'an.lin@example.com',phone:'0922-345-678',role:'VIP',status:'啟用',pref:'東部',trips:6,joined:'2026-02-11',note:'喜歡花東海岸'},
+{id:3,name:'陳大同',email:'datong.chen@example.com',phone:'0933-111-222',role:'一般用戶',status:'啟用',pref:'南部',trips:2,joined:'2026-03-02',note:''},
+{id:4,name:'王美玲',email:'meiling.wang@example.com',phone:'0955-987-654',role:'一般用戶',status:'啟用',pref:'中部',trips:4,joined:'2026-03-19',note:'親子旅遊'},
+{id:5,name:'張志豪',email:'zhihao.zhang@example.com',phone:'0966-222-333',role:'VIP',status:'啟用',pref:'離島',trips:8,joined:'2026-04-08',note:'澎湖花火節常客'},
+{id:6,name:'劉佳穎',email:'jiaying.liu@example.com',phone:'0977-444-555',role:'一般用戶',status:'停用',pref:'北部',trips:1,joined:'2026-05-21',note:'待確認信箱'},
+{id:7,name:'黃建宏',email:'jianhong.huang@example.com',phone:'0988-666-777',role:'一般用戶',status:'啟用',pref:'東部',trips:3,joined:'2026-06-14',note:''},
+{id:8,name:'吳淑芬',email:'shufen.wu@example.com',phone:'0911-888-999',role:'VIP',status:'啟用',pref:'南部',trips:5,joined:'2026-07-30',note:'美食行程愛好者'}
+];
+let users=JSON.parse(localStorage.getItem('fg_users')||'null')||SEED_USERS;
+function saveUsers(){localStorage.setItem('fg_users',JSON.stringify(users))}
+saveUsers();
+function isLoggedIn(){const exp=+sessionStorage.getItem('fg_admin')||0;if(exp>Date.now())return true;sessionStorage.removeItem('fg_admin');return false}
+function renderAdminGate(){
+ const ok=isLoggedIn();
+ $('adminLogin').style.display=ok?'none':'block';
+ $('adminPanel').style.display=ok?'block':'none';
+ if(ok){$('adminWho').textContent='已登入：admin（管理員）';renderAdmin()}
+}
+const ADMIN_SALT='40fca33328b5c1c42995cd473d2bd9e9',ADMIN_HASH='d405073546a8287693df5f0f6725c5919532ecbeec83c6a08367a78bf0c291af';
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ const locked=loginLockedMinutes('admin');
+ if(locked>0){toast('登入失敗次數過多，請 '+locked+' 分鐘後再試');return}
+ if($('loginUser').value.trim()==='admin'&&timingSafeEqual(await pbkdf2Hash(ADMIN_SALT,$('loginPass').value),ADMIN_HASH)){
+  clearLoginFails('admin');
+  sessionStorage.setItem('fg_admin',String(Date.now()+2*60*60*1000));toast('登入成功，歡迎回來');renderAdminGate();
+ }else{recordLoginFail('admin');toast('帳號或密碼錯誤，請再試一次')}
+};
+$('btnLogout').onclick=()=>{sessionStorage.removeItem('fg_admin');toast('已登出後台');renderAdminGate();showView('dashboard')};
+function filteredUsers(){
+ const kw=$('uKeyword').value.trim(),r=$('uRole').value,s=$('uStatus').value,p=$('uPref').value;
+ return users.filter(u=>(!kw||(u.name+u.email+u.phone).includes(kw))&&(!r||u.role===r)&&(!s||u.status===s)&&(!p||u.pref===p));
+}
+function renderAdmin(){
+ const list=filteredUsers();
+ $('adminKpis').innerHTML=[
+  [users.length+' 人','用戶總數'],[users.filter(u=>u.status==='啟用').length+' 人','啟用中帳號'],
+  [users.filter(u=>u.role==='VIP').length+' 人','VIP 用戶'],
+  [users.reduce((a,u)=>a+(u.trips||0),0)+' 趟','累計規劃行程'],
+  [list.length+' 人','目前篩選結果']
+ ].map(k=>'<div class="kpi"><div class="num">'+k[0]+'</div><div class="lab">'+k[1]+'</div></div>').join('');
+ bars($('chartRole'),countBy(users,'role',['管理員','VIP','一般用戶']),'',k=>{$('uRole').value=($('uRole').value===k?'':k);renderAdmin()});
+ bars($('chartStatus'),countBy(users,'status',['啟用','停用']),'coral',k=>{$('uStatus').value=($('uStatus').value===k?'':k);renderAdmin()});
+ bars($('chartPref'),countBy(users,'pref',REGIONS),'amber',k=>{$('uPref').value=($('uPref').value===k?'':k);renderAdmin()});
+ $('userTable').innerHTML='<tr><th>姓名</th><th>Email</th><th>電話</th><th>角色</th><th>狀態</th><th>偏好地區</th><th>行程數</th><th>加入日期</th><th>備註</th><th>操作</th></tr>'+
+ list.map(u=>'<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.email)+'</td><td>'+esc(u.phone)+'</td><td>'+esc(u.role)+'</td>'+
+ '<td>'+(u.status==='啟用'?'<span class="tag">啟用</span>':'<span class="tag" style="background:#fbe3da;color:#c0392b">停用</span>')+'</td>'+
+ '<td>'+esc(u.pref)+'</td><td>'+(u.trips||0)+'</td><td>'+esc(u.joined)+'</td><td>'+esc(u.note)+'</td>'+
+ '<td style="white-space:nowrap"><button class="iconbtn" data-edit="'+u.id+'">編輯</button> '+
+ '<button class="iconbtn" data-toggle="'+u.id+'">'+(u.status==='啟用'?'停用':'啟用')+'</button> '+
+ '<button class="iconbtn" data-del="'+u.id+'">刪除</button></td></tr>').join('')
+ ||'<tr><td colspan="10" class="meta">沒有符合條件的用戶。</td></tr>';
+ $('userTable').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openUserForm(+b.dataset.edit));
+ $('userTable').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
+  const u=users.find(x=>x.id===+b.dataset.toggle);u.status=u.status==='啟用'?'停用':'啟用';saveUsers();renderAdmin();toast(u.name+' 已'+u.status)});
+ $('userTable').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+  const u=users.find(x=>x.id===+b.dataset.del);
+  if(confirm('確定要刪除用戶「'+u.name+'」嗎？')){users=users.filter(x=>x.id!==u.id);saveUsers();renderAdmin();toast('已刪除用戶 '+u.name)}});
+}
+['uKeyword'].forEach(id=>$(id).oninput=renderAdmin);
+['uRole','uStatus','uPref'].forEach(id=>$(id).onchange=renderAdmin);
+function openUserForm(id){
+ $('userFormPanel').style.display='block';
+ if(id){const u=users.find(x=>x.id===id);$('userFormTitle').textContent='編輯用戶：'+u.name;
+  $('ufId').value=u.id;$('ufName').value=u.name;$('ufEmail').value=u.email;$('ufPhone').value=u.phone;
+  $('ufRole').value=u.role;$('ufStatus').value=u.status;$('ufPref').value=u.pref;$('ufNote').value=u.note||'';
+ }else{$('userFormTitle').textContent='新增用戶';$('userForm').reset();$('ufId').value=''}
+ $('userFormPanel').scrollIntoView({behavior:'smooth'});
+}
+$('btnAddUser').onclick=()=>openUserForm(null);
+$('btnCancelUser').onclick=()=>$('userFormPanel').style.display='none';
+$('userForm').onsubmit=e=>{
+ e.preventDefault();
+ const id=$('ufId').value;
+ const data={name:$('ufName').value.trim(),email:$('ufEmail').value.trim(),phone:$('ufPhone').value.trim(),
+  role:$('ufRole').value,status:$('ufStatus').value,pref:$('ufPref').value,note:$('ufNote').value.trim()};
+ if(users.some(u=>u.email===data.email&&String(u.id)!==String(id))){toast('這個 Email 已被其他用戶使用');return}
+ if(id){Object.assign(users.find(u=>u.id===+id),data);toast('用戶資料已更新')}
+ else{users.push({id:Date.now(),trips:0,joined:new Date().toISOString().slice(0,10),...data});toast('已新增用戶 '+data.name)}
+ saveUsers();$('userFormPanel').style.display='none';renderAdmin();
+};
+
+const PBKDF2_ITERATIONS=600000;
+function hexToBytes(hex){const a=new Uint8Array(hex.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(hex.substr(i*2,2),16);return a}
+function bytesToHex(buf){return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+function randomSaltHex(){const a=new Uint8Array(16);crypto.getRandomValues(a);return bytesToHex(a.buffer)}
+async function pbkdf2Hash(saltHex,pass){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:hexToBytes(saltHex),iterations:PBKDF2_ITERATIONS,hash:'SHA-256'},key,256);
+ return bytesToHex(bits);
+}
+function timingSafeEqual(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+ return diff===0;
+}
+function loginGuard(){try{return JSON.parse(localStorage.getItem('fg_login_guard')||'{}')}catch(e){return{}}}
+function saveLoginGuard(g){localStorage.setItem('fg_login_guard',JSON.stringify(g))}
+function loginLockedMinutes(key){
+ const rec=loginGuard()[key];
+ if(!rec||!rec.lockedUntil)return 0;
+ const left=rec.lockedUntil-Date.now();
+ return left>0?Math.ceil(left/60000):0;
+}
+function recordLoginFail(key){
+ const g=loginGuard(),rec=g[key]||{fails:0,lockedUntil:0};
+ rec.fails=(rec.fails||0)+1;
+ if(rec.fails>=5){rec.lockedUntil=Date.now()+5*60*1000;rec.fails=0}
+ g[key]=rec;saveLoginGuard(g);
+}
+function clearLoginFails(key){const g=loginGuard();delete g[key];saveLoginGuard(g)}
 /* init */
-renderDashboard();renderPlan();loadSharedPlan();
+renderDashboard();renderPlan();renderAdminGate();
+if(!loadSharedPlan()&&location.hash==='#admin')showView('admin');
 </script>
 </body>
 </html>
