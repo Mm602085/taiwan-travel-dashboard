@@ -504,9 +504,10 @@ function renderAdminGate(){
  $('adminPanel').style.display=ok?'block':'none';
  if(ok){$('adminWho').textContent='已登入：admin（管理員）';renderAdmin()}
 }
-$('loginForm').onsubmit=e=>{
+const ADMIN_SALT='58ddef22d339cd9e',ADMIN_HASH='63c22f0f9b60ae5c3df04ff73e1254494821ae7c2359a33820b5002d1a1be8c2';
+$('loginForm').onsubmit=async e=>{
  e.preventDefault();
- if($('loginUser').value.trim()==='admin'&&$('loginPass').value==='Mm921206'){
+ if($('loginUser').value.trim()==='admin'&&await hashPass(ADMIN_SALT,$('loginPass').value)===ADMIN_HASH){
   sessionStorage.setItem('fg_admin','1');toast('登入成功，歡迎回來');renderAdminGate();
  }else toast('帳號或密碼錯誤，請再試一次');
 };
