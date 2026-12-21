@@ -181,10 +181,10 @@ footer .wrap{padding:0}
 <section class="view" id="view-admin">
 <div id="adminLogin" class="panel login-box">
 <h3 style="font-size:22px">後台登入</h3>
-<p class="hint">管理員登入後可查看用戶儀表板並管理用戶資料。</p>
-<form class="form" id="loginForm">
-<label>帳號<input type="text" id="loginUser" autocomplete="username" required></label>
-<label>密碼<input type="password" id="loginPass" autocomplete="current-password" required></label>
+<p class="hint">管理員登入後可查看用戶儀表板並管理用戶資料。每次進入後台都要手動輸入帳號與密碼，不會自動登入。</p>
+<form class="form" id="loginForm" autocomplete="off">
+<label>帳號<input type="text" id="loginUser" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+<label>密碼<input type="password" id="loginPass" autocomplete="off" required></label>
 <button class="btn" type="submit">登入後台</button>
 <p class="notice">本網站部署於 GitHub Pages（靜態網站），後台與用戶資料儲存在瀏覽器本機（localStorage）作為展示；正式營運請串接後端資料庫與身分驗證。</p>
 </form>
@@ -267,6 +267,8 @@ function showView(v){
  window.scrollTo({top:0,behavior:'smooth'});
  if(v==='itinerary')renderItinerary();
  if(v==='planner')renderPlan();
+ if(v!=='admin'&&window.__adminAuthed){window.__adminAuthed=false;if(typeof renderAdminGate==='function')renderAdminGate()}
+ if(v==='admin'&&typeof renderAdminGate==='function')renderAdminGate();
 }
 document.querySelectorAll('#mainNav button').forEach(b=>b.onclick=()=>showView(b.dataset.view));
 
@@ -456,9 +458,12 @@ const SEED_USERS=[
 let users=JSON.parse(localStorage.getItem('fg_users')||'null')||SEED_USERS;
 function saveUsers(){localStorage.setItem('fg_users',JSON.stringify(users))}
 saveUsers();
-function isLoggedIn(){const exp=+sessionStorage.getItem('fg_admin')||0;if(exp>Date.now())return true;sessionStorage.removeItem('fg_admin');return false}
+window.__adminAuthed=false;
+sessionStorage.removeItem('fg_admin');localStorage.removeItem('fg_admin');
+function isLoggedIn(){return window.__adminAuthed===true}
 function renderAdminGate(){
  const ok=isLoggedIn();
+ if(!ok){$('loginUser').value='';$('loginPass').value=''}
  $('adminLogin').style.display=ok?'none':'block';
  $('adminPanel').style.display=ok?'block':'none';
  if(ok){$('adminWho').textContent='已登入：admin（管理員）';renderAdmin()}
@@ -470,10 +475,10 @@ $('loginForm').onsubmit=async e=>{
  if(locked>0){toast('登入失敗次數過多，請 '+locked+' 分鐘後再試');return}
  if($('loginUser').value.trim()==='admin'&&timingSafeEqual(await pbkdf2Hash(ADMIN_SALT,$('loginPass').value),ADMIN_HASH)){
   clearLoginFails('admin');
-  sessionStorage.setItem('fg_admin',String(Date.now()+2*60*60*1000));toast('登入成功，歡迎回來');renderAdminGate();
- }else{recordLoginFail('admin');toast('帳號或密碼錯誤，請再試一次')}
+  window.__adminAuthed=true;$('loginPass').value='';toast('登入成功，歡迎回來');renderAdminGate();
+ }else{recordLoginFail('admin');$('loginPass').value='';toast('帳號或密碼錯誤，請再試一次')}
 };
-$('btnLogout').onclick=()=>{sessionStorage.removeItem('fg_admin');toast('已登出後台');renderAdminGate();showView('dashboard')};
+$('btnLogout').onclick=()=>{window.__adminAuthed=false;toast('已登出後台');renderAdminGate();showView('dashboard')};
 function filteredUsers(){
  const kw=$('uKeyword').value.trim(),r=$('uRole').value,s=$('uStatus').value,p=$('uPref').value;
  return users.filter(u=>(!kw||(u.name+u.email+u.phone).includes(kw))&&(!r||u.role===r)&&(!s||u.status===s)&&(!p||u.pref===p));
